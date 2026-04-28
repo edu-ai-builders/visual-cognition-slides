@@ -205,12 +205,25 @@ function toggleEdit() {
 }
 
 function exportHTML() {
+  // Strip edit state so saved file opens cleanly (not stuck in edit mode)
+  const editables = [...document.querySelectorAll('[contenteditable]')];
+  editables.forEach(el => el.removeAttribute('contenteditable'));
+  document.querySelectorAll('.editable').forEach(el => el.style.outline = 'none');
+
   const html = `<!DOCTYPE html>\n${document.documentElement.outerHTML}`;
   const blob  = new Blob([html], {type:'text/html'});
   const a     = document.createElement('a');
   a.href      = URL.createObjectURL(blob);
   a.download  = 'slides-edited.html';
   a.click();
+
+  // Restore edit state so user can keep editing
+  if (editMode) {
+    editables.forEach(el => el.setAttribute('contenteditable', 'true'));
+    document.querySelectorAll('.editable').forEach(el => {
+      el.style.outline = '2px dashed var(--accent3)';
+    });
+  }
 }
 
 // 显示编辑工具栏（可选：按 E 键触发）

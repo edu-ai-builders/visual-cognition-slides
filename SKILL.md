@@ -93,7 +93,7 @@ trigger: >
 |------|------|----------|
 | `SKILL.md` | 主控流程（本文件）| 始终 |
 | `PEDAGOGY.md` | 教学理论 + 解释方式 + 动画-认知映射 | Step 2, 4 |
-| `ANIMATIONS.md` | 动画库（CSS/SVG/JS 完整代码）| Step 4, 5 |
+| `ANIMATIONS.md` | 动画库（§1–§10 原有；§11 关系图；§12 叙事曲线；§13 元认知；§14 背景效果；§15 工具）| Step 4, 5 |
 | `STYLES.md` | 8个主题完整参数 | Step 3, 5 |
 | `FORMATS.md` | 画布 + 内容类型 + slide序列模板 | Step 4, 5 |
 | `scripts/pptx_to_slides.py` | PPTX 转换脚本 | 用户上传PPTX |

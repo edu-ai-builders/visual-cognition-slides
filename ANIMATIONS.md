@@ -981,4 +981,1143 @@ function add3DTilt(el) {
     el.style.transition = 'transform .5s ease';
   });
 }
+
+---
+
+## § 11 关系图动画
+
+> **对应 PEDAGOGY §2.4 关系性知识**：动态连接图、维恩图动画、因果链动画
+> 认知目标：让学习者看见关系的方向、强度和条件，而非只记住孤立事实。
+
+### 11.1 动态知识连接图（力导向图）
+
+```html
+<!-- 用途：展示概念网络，边粗细 = 关系强度；点击逐条揭示新连接 -->
+<!-- 认知目标：概念不是列表，是相互关联的网络 -->
+<div class="kg-stage">
+  <canvas id="kgCanvas"></canvas>
+  <button class="kg-btn" onclick="kgRevealEdge()">＋ 添加关系</button>
+</div>
+
+<style>
+.kg-stage { position:relative; width:100%; height:420px; background:var(--bg); }
+.kg-stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+.kg-btn {
+  position:absolute; bottom:16px; right:16px;
+  padding:8px 20px; background:var(--accent2); color:var(--white);
+  border:none; border-radius:999px; cursor:pointer; font-size:16px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+</style>
+
+<script>
+(function() {
+  // ── 配置（替换为实际概念）──────────────────────────
+  const NODES = [
+    '认知负荷', '工作记忆', '长期记忆', '先验知识',
+    '双通道', '视觉通道', '语言通道', '图式',
+    '逆向设计', '教学目标'
+  ];
+  // [from, to, weight]  weight 1-3 控制边粗细
+  const ALL_EDGES = [
+    [0,1,3],[0,2,2],[1,2,2],[1,3,1],
+    [2,3,3],[3,7,2],[4,5,2],[4,6,2],
+    [5,0,1],[6,0,1],[7,2,2],[8,9,3],[8,0,1]
+  ];
+  // ─────────────────────────────────────────────────
+
+  const canvas = document.getElementById('kgCanvas');
+  const ctx    = canvas.getContext('2d');
+  let W, H, revealedEdges = 0, raf;
+
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  function resize() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    W = r.width; H = r.height;
+    canvas.width  = (W * dpr) | 0;
+    canvas.height = (H * dpr) | 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // 初始化节点位置（随机，物理模拟收敛）
+  const nodes = NODES.map((label, i) => ({
+    label,
+    x: W * 0.15 + Math.random() * W * 0.7,
+    y: H * 0.15 + Math.random() * H * 0.7,
+    vx: 0, vy: 0
+  }));
+
+  function physics() {
+    const cx = W / 2, cy = H / 2;
+    const N = nodes.length;
+    // 斥力
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const a = nodes[i], b = nodes[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d2 = Math.max(1, dx*dx + dy*dy);
+        const d  = Math.sqrt(d2);
+        const f  = 1800 / d2;
+        const fx = (dx/d)*f, fy = (dy/d)*f;
+        a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
+      }
+    }
+    // 弹力（已揭示的边）
+    const edges = ALL_EDGES.slice(0, revealedEdges);
+    for (const [i, j] of edges) {
+      const a = nodes[i], b = nodes[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d  = Math.hypot(dx, dy) || 1;
+      const f  = (d - 100) * 0.01;
+      const fx = (dx/d)*f, fy = (dy/d)*f;
+      a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+    }
+    // 向心力 + 阻尼 + 边界
+    for (const n of nodes) {
+      n.vx += (cx - n.x) * 0.003;
+      n.vy += (cy - n.y) * 0.003;
+      n.vx *= 0.82; n.vy *= 0.82;
+      n.x = Math.max(40, Math.min(W - 40, n.x + n.vx));
+      n.y = Math.max(30, Math.min(H - 30, n.y + n.vy));
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const edges = ALL_EDGES.slice(0, revealedEdges);
+
+    // 边
+    for (const [i, j, w] of edges) {
+      const a = nodes[i], b = nodes[j];
+      ctx.strokeStyle = 'var(--accent2, #2a5fc8)';
+      ctx.lineWidth   = w * 1.5;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // 节点
+    for (const n of nodes) {
+      ctx.fillStyle = 'var(--accent1, #c8432a)';
+      ctx.beginPath(); ctx.arc(n.x, n.y, 9, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'var(--ink, #1a1410)'; ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle   = 'var(--ink, #1a1410)';
+      ctx.font        = '15px "Noto Sans SC", sans-serif';
+      ctx.textAlign   = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(n.label, n.x, n.y - 13);
+    }
+  }
+
+  function loop() { physics(); draw(); raf = requestAnimationFrame(loop); }
+  loop();
+
+  window.kgRevealEdge = function() {
+    if (revealedEdges < ALL_EDGES.length) revealedEdges++;
+    const btn = document.querySelector('.kg-btn');
+    if (btn && revealedEdges >= ALL_EDGES.length) btn.textContent = '✓ 全部关系';
+  };
+})();
+</script>
+```
+
+---
+
+### 11.2 维恩图动画
+
+```html
+<!-- 用途：展示两个概念的交集、共性与独特性 -->
+<!-- 认知目标：both/and 关系，而非 either/or -->
+<div class="venn-stage">
+  <div class="venn-wrap">
+    <div class="venn-circle venn-left" id="vL">
+      <span class="venn-label-inner">仅 A<br><small>独特属性</small></span>
+    </div>
+    <div class="venn-circle venn-right" id="vR">
+      <span class="venn-label-inner">仅 B<br><small>独特属性</small></span>
+    </div>
+    <div class="venn-overlap" id="vO">共同<br>属性</div>
+  </div>
+  <div class="venn-titles">
+    <span class="venn-title-l">概念 A</span>
+    <span class="venn-title-r">概念 B</span>
+  </div>
+  <button onclick="runVenn()" style="margin-top:16px">▶ 演示</button>
+</div>
+
+<style>
+.venn-stage   { display:flex; flex-direction:column; align-items:center; padding:40px 0; }
+.venn-wrap    { position:relative; width:520px; height:240px; }
+.venn-circle  {
+  position:absolute; width:260px; height:240px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; transition:transform .8s cubic-bezier(.4,0,.2,1), opacity .5s;
+}
+.venn-left  { background:rgba(200,67,42,.18); border:3px solid var(--accent1,#c8432a);
+              left:-20px; transform:translateX(-120px); }
+.venn-right { background:rgba(42,95,200,.18); border:3px solid var(--accent2,#2a5fc8);
+              right:-20px; transform:translateX(120px); }
+.venn-circle.show  { opacity:1; transform:translateX(0); }
+.venn-label-inner  { font-size:17px; text-align:center; padding:0 50px; }
+.venn-overlap {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  font-size:18px; font-weight:700; text-align:center;
+  color:var(--accent4,#2a8c4a);
+  opacity:0; transition:opacity .6s .8s;
+}
+.venn-overlap.show { opacity:1; }
+.venn-titles { display:flex; width:520px; justify-content:space-between; margin-top:8px; }
+.venn-title-l { color:var(--accent1,#c8432a); font-weight:700; font-size:18px; }
+.venn-title-r { color:var(--accent2,#2a5fc8); font-weight:700; font-size:18px; }
+</style>
+
+<script>
+let vennStep = 0;
+function runVenn() {
+  vennStep++;
+  if (vennStep === 1) document.getElementById('vL').classList.add('show');
+  if (vennStep === 2) document.getElementById('vR').classList.add('show');
+  if (vennStep === 3) document.getElementById('vO').classList.add('show');
+  if (vennStep >= 3)  vennStep = 0; // 循环重置
+}
+</script>
+```
+
+---
+
+### 11.3 因果链（多米诺效应）
+
+```html
+<!-- 用途：展示 A→B→C 的连锁因果 -->
+<!-- 认知目标：因果不是静态箭头，而是力量的传递 -->
+<div class="domino-stage">
+  <div class="domino-track" id="dominoTrack">
+    <!-- JS 动态生成 -->
+  </div>
+  <button onclick="triggerDomino()">▶ 触发</button>
+</div>
+
+<style>
+.domino-stage   { display:flex; flex-direction:column; align-items:center; gap:20px; padding:40px; }
+.domino-track   { display:flex; align-items:flex-end; gap:12px; height:160px; }
+.domino-item    {
+  display:flex; flex-direction:column; align-items:center; gap:8px;
+}
+.domino-tile    {
+  width:38px; height:100px; border:2px solid var(--ink,#1a1410);
+  background:var(--accent2,#2a5fc8); border-radius:3px;
+  transform-origin: bottom center;
+  transition:transform .35s cubic-bezier(.4,0,.2,1);
+  box-shadow:3px 3px 0 var(--ink,#1a1410);
+}
+.domino-tile.fallen { transform:rotate(82deg) translateX(18px); }
+.domino-label   { font-size:13px; text-align:center; max-width:60px; }
+.domino-arrow   {
+  align-self:center; font-size:22px; opacity:0;
+  transition:opacity .3s; margin:0 -4px; padding-bottom:50px;
+  color:var(--accent1,#c8432a);
+}
+.domino-arrow.show { opacity:1; }
+</style>
+
+<script>
+(function() {
+  // 替换为实际因果链
+  const causes = ['政策变化', '资金减少', '项目缩减', '团队流失', '产品延期'];
+
+  const track = document.getElementById('dominoTrack');
+  causes.forEach((label, i) => {
+    if (i > 0) {
+      const arrow = document.createElement('div');
+      arrow.className = 'domino-arrow';
+      arrow.id = `dArrow${i}`;
+      arrow.textContent = '→';
+      track.appendChild(arrow);
+    }
+    const item = document.createElement('div');
+    item.className = 'domino-item';
+    item.innerHTML = `<div class="domino-tile" id="dTile${i}"></div>
+                      <div class="domino-label">${label}</div>`;
+    track.appendChild(item);
+  });
+
+  window.triggerDomino = function() {
+    causes.forEach((_, i) => {
+      setTimeout(() => {
+        document.getElementById(`dTile${i}`).classList.add('fallen');
+        if (i > 0) document.getElementById(`dArrow${i}`).classList.add('show');
+      }, i * 320);
+    });
+    // 重置
+    setTimeout(() => {
+      document.querySelectorAll('.domino-tile').forEach(t => t.classList.remove('fallen'));
+      document.querySelectorAll('.domino-arrow').forEach(a => a.classList.remove('show'));
+    }, causes.length * 320 + 2000);
+  };
+})();
+</script>
+```
+
+---
+
+## § 12 叙事曲线动画
+
+> **对应 PEDAGOGY §2.3 叙事性知识**：情绪曲线、场景构建、"那一刻"定格
+> 认知目标：让学习者感受故事结构，而不只是记住事件顺序。
+
+### 12.1 情绪 / 张力曲线
+
+```html
+<!-- 用途：可视化故事弧线，标注关键情节节点 -->
+<!-- 认知目标：让叙事节奏变得具体可感，帮助学习者识别"在哪里" -->
+<div class="arc-stage">
+  <svg id="arcSvg" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid meet">
+    <!-- 纵轴标签 -->
+    <text x="8" y="22" font-size="13" fill="currentColor" opacity=".5">紧张</text>
+    <text x="8" y="246" font-size="13" fill="currentColor" opacity=".5">平静</text>
+
+    <!-- 曲线路径（按情节定义控制点）-->
+    <path id="arcPath"
+      d="M 60,220 C 150,200 180,80 260,60 C 320,40 340,50 380,30
+         C 440,10 480,90 520,110 C 580,140 640,200 740,220"
+      fill="none" stroke="var(--accent1,#c8432a)" stroke-width="4"
+      stroke-dasharray="1000" stroke-dashoffset="1000"
+      style="transition:stroke-dashoffset 2s ease-in-out"/>
+
+    <!-- 故事节点（data-step 控制出现顺序）-->
+    <g id="arcNode0" opacity="0" style="transition:opacity .4s">
+      <circle cx="60"  cy="220" r="8" fill="var(--accent2,#2a5fc8)"/>
+      <text x="60" y="244" text-anchor="middle" font-size="13">设置</text>
+    </g>
+    <g id="arcNode1" opacity="0" style="transition:opacity .4s">
+      <circle cx="260" cy="60"  r="8" fill="var(--accent2,#2a5fc8)"/>
+      <text x="260" y="44" text-anchor="middle" font-size="13">冲突</text>
+    </g>
+    <g id="arcNode2" opacity="0" style="transition:opacity .4s">
+      <circle cx="380" cy="30"  r="10" fill="var(--accent1,#c8432a)"/>
+      <text x="380" y="14" text-anchor="middle" font-size="14" font-weight="700">高潮</text>
+    </g>
+    <g id="arcNode3" opacity="0" style="transition:opacity .4s">
+      <circle cx="520" cy="110" r="8" fill="var(--accent2,#2a5fc8)"/>
+      <text x="520" y="94" text-anchor="middle" font-size="13">转折</text>
+    </g>
+    <g id="arcNode4" opacity="0" style="transition:opacity .4s">
+      <circle cx="740" cy="220" r="8" fill="var(--accent4,#2a8c4a)"/>
+      <text x="740" y="244" text-anchor="middle" font-size="13">解决</text>
+    </g>
+  </svg>
+  <button onclick="runArc()">▶ 展开故事弧</button>
+</div>
+
+<style>
+.arc-stage { display:flex; flex-direction:column; align-items:center; gap:16px; }
+.arc-stage svg { width:100%; max-width:800px; height:auto; }
+</style>
+
+<script>
+let arcStep = 0;
+function runArc() {
+  if (arcStep === 0) {
+    document.getElementById('arcPath').style.strokeDashoffset = '0';
+    setTimeout(() => {
+      for (let i = 0; i <= 4; i++) {
+        setTimeout(() => {
+          document.getElementById(`arcNode${i}`).style.opacity = '1';
+        }, i * 350);
+      }
+    }, 1200);
+  }
+  arcStep++;
+  if (arcStep > 4) {
+    arcStep = 0;
+    document.getElementById('arcPath').style.strokeDashoffset = '1000';
+    for (let i = 0; i <= 4; i++)
+      document.getElementById(`arcNode${i}`).style.opacity = '0';
+  }
+}
+</script>
+```
+
+---
+
+### 12.2 场景快速构建
+
+```html
+<!-- 用途：在讲概念前，用三步快速建立故事情境 -->
+<!-- 认知目标：先建立"在哪里、是谁、发生什么"，让后续知识有落脚点 -->
+<div class="scene-build">
+  <!-- 第一步：时间/地点 badge -->
+  <div class="scene-badge" data-step="1">📍 2019年·某高中课堂</div>
+
+  <!-- 第二步：人物 -->
+  <div class="scene-char" data-step="2">
+    <div class="char-icon">👩‍🏫</div>
+    <div class="char-name">李老师，教了20年数学</div>
+  </div>
+
+  <!-- 第三步：情境 -->
+  <div class="scene-situation" data-step="3">
+    第一次面对全班拿手机的学生，
+    <strong>她不知道是管还是不管。</strong>
+  </div>
+</div>
+
+<style>
+.scene-build { display:flex; flex-direction:column; gap:24px; padding:40px; max-width:600px; }
+
+.scene-badge {
+  display:inline-block; background:var(--accent3,#e8a020); color:var(--ink,#1a1410);
+  padding:8px 20px; border-radius:999px; font-size:18px; font-weight:700;
+  border:2px solid var(--ink,#1a1410); box-shadow:3px 3px 0 var(--ink,#1a1410);
+  opacity:0; transform:translateY(20px);
+  transition:opacity .45s, transform .45s cubic-bezier(.2,1,.4,1);
+}
+.scene-char {
+  display:flex; align-items:center; gap:16px;
+  opacity:0; transform:translateX(-20px);
+  transition:opacity .45s, transform .45s cubic-bezier(.2,1,.4,1);
+}
+.char-icon { font-size:48px; }
+.char-name { font-size:20px; }
+.scene-situation {
+  font-size:22px; line-height:1.6;
+  opacity:0; transform:translateY(15px);
+  transition:opacity .5s, transform .5s cubic-bezier(.2,1,.4,1);
+}
+/* 激活状态 */
+.scene-badge.on, .scene-char.on, .scene-situation.on {
+  opacity:1; transform:none;
+}
+</style>
+
+<script>
+// 接入 SlideController 的 onReveal 或独立触发
+let sceneStep = 0;
+document.addEventListener('click', function sceneClick(e) {
+  if (e.target.closest('[data-interactive]')) return;
+  sceneStep++;
+  const el = document.querySelector(`[data-step="${sceneStep}"]`);
+  if (el) el.classList.add('on');
+  if (sceneStep >= 3) document.removeEventListener('click', sceneClick);
+});
+</script>
+```
+
+---
+
+### 12.3 转折定格（"那一刻"）
+
+```html
+<!-- 用途：单独一张 slide 放最重要的转折句 -->
+<!-- 认知目标："这一刻很重要"的信号——背景暗下来，句子充满屏幕 -->
+<div class="freeze-slide" id="freezeSlide" onclick="triggerFreeze()">
+  <!-- 背景遮罩 -->
+  <div class="freeze-vignette" id="freezeVignette"></div>
+
+  <!-- 铺垫文字（点击前可见）-->
+  <p class="freeze-prelude" id="freezePrelude">那次课上，李老师做了一个决定……</p>
+
+  <!-- 定格句（点击后放大）-->
+  <div class="freeze-phrase" id="freezePhrase">
+    她把手机收走了，<br>然后用它播放了视频。
+  </div>
+</div>
+
+<style>
+.freeze-slide {
+  position:relative; width:100%; height:100%;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; overflow:hidden;
+}
+.freeze-vignette {
+  position:absolute; inset:0;
+  background:radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0) 100%);
+  transition:background 1s ease; pointer-events:none;
+}
+.freeze-vignette.on {
+  background:radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.55) 100%);
+}
+.freeze-prelude {
+  font-size:var(--size-body,26px); color:var(--ink,#1a1410);
+  opacity:1; transition:opacity .4s; text-align:center;
+}
+.freeze-prelude.hidden { opacity:0; pointer-events:none; }
+.freeze-phrase {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  font-family:var(--font-display,'Caveat',cursive);
+  font-size:clamp(28px, 4.5vw, 84px); font-weight:700; line-height:1.3;
+  text-align:center; padding:10%;
+  color:var(--ink,#1a1410);
+  transform:scale(.4); opacity:0;
+  transition:transform .7s cubic-bezier(.2,.9,.3,1), opacity .6s;
+}
+.freeze-phrase.on { transform:scale(1); opacity:1; }
+</style>
+
+<script>
+function triggerFreeze() {
+  document.getElementById('freezePrelude').classList.add('hidden');
+  document.getElementById('freezePhrase').classList.add('on');
+  document.getElementById('freezeVignette').classList.add('on');
+}
+</script>
+```
+
+---
+
+## § 13 元认知动画
+
+> **对应 PEDAGOGY §2.5 元认知知识**：两种心态对比、思维过程外化、误区识别练习
+> 认知目标：让学习者"看见"自己的思维方式，并主动对比和调整。
+
+### 13.1 两种心态并排
+
+```html
+<!-- 用途：对比"固定型思维 vs 成长型思维"，或任意两种认知模式 -->
+<!-- 认知目标：心理过程可视化——让无形的思维方式变得可观察、可比较 -->
+<div class="mindset-stage">
+  <div class="mindset-panel ms-left" data-step="1">
+    <div class="ms-label">旧思维 ✗</div>
+    <div class="ms-anim-wrap">
+      <!-- 线性路径：直线前进，遇障碍停止 -->
+      <svg viewBox="0 0 200 80">
+        <line x1="20" y1="40" x2="160" y2="40" stroke="var(--accent1,#c8432a)" stroke-width="3" stroke-dasharray="6 3"/>
+        <rect x="155" y="24" width="20" height="32" rx="3" fill="var(--accent1,#c8432a)" opacity=".4"/>
+        <circle class="ms-dot-old" cx="20" cy="40" r="7" fill="var(--accent1,#c8432a)"/>
+      </svg>
+    </div>
+    <div class="ms-desc">遇到困难 → 放弃</div>
+  </div>
+
+  <div class="ms-vs">VS</div>
+
+  <div class="mindset-panel ms-right" data-step="2">
+    <div class="ms-label">新思维 ✓</div>
+    <div class="ms-anim-wrap">
+      <!-- 螺旋迭代路径 -->
+      <svg viewBox="0 0 200 80">
+        <path d="M20,40 Q60,10 100,40 Q140,70 180,40"
+              fill="none" stroke="var(--accent4,#2a8c4a)" stroke-width="3" stroke-dasharray="4 2"/>
+        <circle class="ms-dot-new" cx="20" cy="40" r="7" fill="var(--accent4,#2a8c4a)"/>
+      </svg>
+    </div>
+    <div class="ms-desc">遇到困难 → 换路径 → 继续</div>
+  </div>
+</div>
+
+<style>
+.mindset-stage {
+  display:flex; align-items:center; justify-content:center;
+  gap:24px; padding:40px; flex-wrap:wrap;
+}
+.mindset-panel {
+  flex:0 0 280px; padding:28px 24px;
+  border:2px solid var(--ink,#1a1410); border-radius:6px;
+  background:var(--card-bg,#fff); box-shadow:5px 5px 0 var(--ink,#1a1410);
+  opacity:0; transform:translateY(20px);
+  transition:opacity .5s, transform .5s cubic-bezier(.2,1,.4,1);
+}
+.mindset-panel.on { opacity:1; transform:none; }
+.ms-label { font-weight:700; font-size:20px; margin-bottom:12px; }
+.ms-left .ms-label  { color:var(--accent1,#c8432a); }
+.ms-right .ms-label { color:var(--accent4,#2a8c4a); }
+.ms-anim-wrap svg { width:100%; height:auto; }
+.ms-desc { font-size:15px; margin-top:10px; text-align:center; opacity:.8; }
+.ms-vs { font-size:28px; font-weight:700; opacity:.4; }
+
+/* 旧思维：dot 走到墙壁然后停 */
+.ms-dot-old { animation:oldDot 3s ease-in-out infinite; }
+@keyframes oldDot {
+  0%   { transform:translateX(0); }
+  60%  { transform:translateX(130px); }
+  70%  { transform:translateX(125px); }
+  100% { transform:translateX(125px); opacity:0.3; }
+}
+/* 新思维：dot 沿曲线往复 */
+.ms-dot-new { animation:newDot 3s ease-in-out infinite; }
+@keyframes newDot {
+  0%   { transform:translateX(0)   translateY(0); }
+  25%  { transform:translateX(80px) translateY(-30px); }
+  50%  { transform:translateX(160px) translateY(0); }
+  75%  { transform:translateX(80px) translateY(-30px); }
+  100% { transform:translateX(0)   translateY(0); }
+}
+</style>
+
+<script>
+let msStep = 0;
+document.addEventListener('click', function msClick(e) {
+  if (e.target.closest('[data-interactive]')) return;
+  msStep++;
+  const el = document.querySelector(`.mindset-panel[data-step="${msStep}"]`);
+  if (el) el.classList.add('on');
+});
+</script>
+```
+
+---
+
+### 13.2 思维气泡序列（自我提问）
+
+```html
+<!-- 用途：外化学习者应该在脑中进行的元认知对话 -->
+<!-- 认知目标：示范"好的思考者会问什么"，帮助学习者内化提问习惯 -->
+<div class="bubble-seq" id="bubbleSeq">
+  <!-- JS 动态生成 -->
+</div>
+<button onclick="nextBubble()">下一个问题 →</button>
+
+<style>
+.bubble-seq { display:flex; flex-direction:column; gap:20px; max-width:560px; }
+
+.thought-bubble {
+  position:relative; background:var(--card-bg,#fff);
+  border:2px solid var(--ink,#1a1410); border-radius:20px;
+  padding:16px 22px; font-size:20px; line-height:1.5;
+  box-shadow:4px 4px 0 var(--ink,#1a1410);
+  opacity:0; transform:translateY(-16px) scale(.95);
+  transition:opacity .4s cubic-bezier(.2,1,.4,1),
+             transform .4s cubic-bezier(.2,1,.4,1);
+}
+/* 气泡尾巴 */
+.thought-bubble::after {
+  content:''; position:absolute; bottom:-14px; left:28px;
+  width:12px; height:14px;
+  background:var(--card-bg,#fff);
+  border-right:2px solid var(--ink,#1a1410);
+  border-bottom:2px solid var(--ink,#1a1410);
+  clip-path:polygon(0 0,100% 0,50% 100%);
+}
+.thought-bubble.on {
+  opacity:1; transform:none;
+}
+/* 入场时的轻微弹动 */
+.thought-bubble.on { animation:bubblePop .5s cubic-bezier(.2,1,.4,1); }
+@keyframes bubblePop {
+  0%   { transform:scale(.95) translateY(-12px); }
+  60%  { transform:scale(1.03); }
+  100% { transform:scale(1); }
+}
+</style>
+
+<script>
+// 替换为与课程内容匹配的元认知问题
+const QUESTIONS = [
+  '我真的理解了这个概念，还是只是记住了定义？',
+  '我能用自己的话解释吗？',
+  '这个例子符合定义，还是只是"看起来像"？',
+  '我的理解和原来的想法有什么不同？',
+];
+let bubbleIdx = 0;
+
+const seq = document.getElementById('bubbleSeq');
+QUESTIONS.forEach(q => {
+  const div = document.createElement('div');
+  div.className = 'thought-bubble';
+  div.textContent = q;
+  seq.appendChild(div);
+});
+
+window.nextBubble = function() {
+  const bubbles = seq.querySelectorAll('.thought-bubble');
+  if (bubbleIdx < bubbles.length) {
+    bubbles[bubbleIdx].classList.add('on');
+    bubbleIdx++;
+  } else {
+    bubbles.forEach(b => b.classList.remove('on'));
+    bubbleIdx = 0;
+  }
+};
+</script>
+```
+
+---
+
+### 13.3 先猜后揭示（检索练习）
+
+```html
+<!-- 用途：让学习者先做判断，再看答案——比直接告知记忆效果强 2-3× -->
+<!-- 认知目标：检索练习效应（Roediger & Karpicke） -->
+<div class="quiz-stage" id="quizStage">
+  <!-- 情境描述 -->
+  <div class="quiz-scenario">
+    老师把课堂目标写在黑板上，讲完课后学生抄下来。
+    <br><strong>这降低了哪种认知负荷？</strong>
+  </div>
+
+  <!-- 选项区 -->
+  <div class="quiz-choices" id="quizChoices">
+    <button class="quiz-btn" onclick="checkAnswer(this, false)">内在负荷</button>
+    <button class="quiz-btn" onclick="checkAnswer(this, true)">外在负荷</button>
+    <button class="quiz-btn" onclick="checkAnswer(this, false)">生成负荷</button>
+  </div>
+
+  <!-- 解析（点击后出现）-->
+  <div class="quiz-explain" id="quizExplain">
+    ✓ <strong>外在负荷</strong>：写黑板消除了"记住要学什么"的额外努力，
+    这不属于内容本身的难度（内在），也不是主动建构理解（生成）。
+  </div>
+</div>
+
+<style>
+.quiz-stage    { display:flex; flex-direction:column; gap:24px; max-width:600px; padding:40px; }
+.quiz-scenario { font-size:20px; line-height:1.6; }
+.quiz-choices  { display:flex; gap:14px; flex-wrap:wrap; }
+.quiz-btn {
+  padding:14px 28px; font-size:18px;
+  border:2px solid var(--ink,#1a1410); border-radius:6px;
+  background:var(--card-bg,#fff); cursor:pointer;
+  box-shadow:3px 3px 0 var(--ink,#1a1410);
+  transition:background .4s, color .4s, transform .15s;
+}
+.quiz-btn:hover:not(:disabled) { transform:translateY(-2px); }
+.quiz-btn.correct { background:var(--accent4,#2a8c4a); color:#fff; border-color:var(--accent4,#2a8c4a); }
+.quiz-btn.wrong   { background:var(--accent1,#c8432a); color:#fff; border-color:var(--accent1,#c8432a); opacity:.6; }
+.quiz-explain {
+  font-size:18px; line-height:1.6; padding:18px 22px;
+  background:rgba(42,140,74,.08); border:2px solid var(--accent4,#2a8c4a);
+  border-radius:6px;
+  opacity:0; transform:translateY(10px);
+  transition:opacity .4s, transform .4s;
+}
+.quiz-explain.show { opacity:1; transform:none; }
+</style>
+
+<script>
+function checkAnswer(btn, isCorrect) {
+  // 禁用所有按钮
+  document.querySelectorAll('.quiz-btn').forEach(b => {
+    b.disabled = true;
+    b.classList.add(b === btn ? (isCorrect ? 'correct' : 'wrong') : 'wrong');
+    // 标出正确答案
+    if (!isCorrect) {
+      document.querySelectorAll('.quiz-btn').forEach(b2 => {
+        if (b2.onclick && b2.onclick.toString().includes('true')) b2.classList.add('correct');
+      });
+    }
+  });
+  document.getElementById('quizExplain').classList.add('show');
+}
+</script>
+```
+
+---
+
+## § 14 环境背景效果
+
+> **用途**：为封面、身份转变、情绪钩子类 slide 提供动态背景。
+> **原则**：背景永远服务内容，不竞争注意力。前景文字需有足够对比度。
+> **使用方式**：在 `SlideController.onEnter` 里启动，下一张 slide 进入时调用 `.stop()` 清除。
+
+---
+
+### 14.1 星群连线背景
+
+```html
+<!-- 用途：抽象"关系"、"网络"、"思想连接"的视觉隐喻 -->
+<!-- 适合：手绘创意、学术简约主题；封面、概念导入 slide -->
+<div class="bg-canvas-wrap" id="constellationBg"></div>
+
+<style>
+.bg-canvas-wrap {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none;
+}
+</style>
+
+<script>
+function makeConstellation(container, accentColor) {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+  container.appendChild(c);
+  const ctx = c.getContext('2d');
+  const color = accentColor || getComputedStyle(document.documentElement)
+                                .getPropertyValue('--accent2').trim() || '#2a5fc8';
+
+  let W, H, pts = [], raf;
+  const N = 60, LINK_DIST = 140;
+
+  function resize() {
+    const r = container.getBoundingClientRect();
+    W = r.width; H = r.height;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = (W * dpr) | 0; c.height = (H * dpr) | 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pts = Array.from({length: N}, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * 0.4,
+      vy: (Math.random() - .5) * 0.4,
+    }));
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+    }
+    for (let i = 0; i < N; i++) {
+      for (let j = i+1; j < N; j++) {
+        const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+        if (d < LINK_DIST) {
+          ctx.globalAlpha = (1 - d / LINK_DIST) * 0.4;
+          ctx.strokeStyle = color; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[j].x, pts[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = color;
+    for (const p of pts) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    raf = requestAnimationFrame(loop);
+  }
+  loop();
+
+  return {
+    stop() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      c.remove();
+    }
+  };
+}
+
+// 使用示例（在 onEnter 钩子里）
+// const fx = makeConstellation(document.getElementById('constellationBg'));
+// ctrl.onEnter = (idx) => { if (idx === 2) { if (fx) fx.stop(); } };
+</script>
+```
+
+---
+
+### 14.2 渐变色团漂移
+
+```html
+<!-- 用途：为封面、身份认同型、情绪转折 slide 提供深色氛围背景 -->
+<!-- 适合：深色极简、纯动画概念主题 -->
+<div class="blob-bg-wrap" id="blobBg"
+     style="position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#0a0c16;">
+</div>
+
+<script>
+function makeGradientBlobs(container) {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+  container.appendChild(c);
+  const ctx = c.getContext('2d');
+
+  // 从 CSS 变量读取主题色，回退到默认
+  const root = document.documentElement;
+  const cs   = getComputedStyle(root);
+  const COLORS = [
+    cs.getPropertyValue('--accent1').trim() || '#c8432a',
+    cs.getPropertyValue('--accent2').trim() || '#2a5fc8',
+    cs.getPropertyValue('--accent3').trim() || '#e8a020',
+    cs.getPropertyValue('--accent5').trim() || '#6b3fa0',
+  ];
+
+  let W, H, raf;
+  const blobs = COLORS.map((hex, i) => ({
+    x: Math.random(), y: Math.random(),
+    vx: (Math.random() - .5) * 0.06,
+    vy: (Math.random() - .5) * 0.06,
+    r: 200 + Math.random() * 180,
+    hex
+  }));
+
+  function hexToRgb(hex) {
+    const m = hex.replace('#','').match(/.{2}/g);
+    return m ? m.map(x => parseInt(x, 16)) : [124,92,255];
+  }
+
+  function resize() {
+    const r = container.getBoundingClientRect();
+    W = r.width; H = r.height;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = (W * dpr) | 0; c.height = (H * dpr) | 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+
+  let t0 = performance.now();
+  function loop(now) {
+    const t = (now - t0) / 1000;
+    ctx.fillStyle = 'rgba(10,12,22,0.18)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of blobs) {
+      b.x += b.vx * 0.01; b.y += b.vy * 0.01;
+      if (b.x < 0 || b.x > 1) b.vx *= -1;
+      if (b.y < 0 || b.y > 1) b.vy *= -1;
+      const px = b.x * W, py = b.y * H;
+      const r  = b.r + Math.sin(t * 0.7 + b.x * 5) * 28;
+      const [R, G, B] = hexToRgb(b.hex);
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
+      grad.addColorStop(0, `rgba(${R},${G},${B},0.5)`);
+      grad.addColorStop(1, `rgba(${R},${G},${B},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+
+  return {
+    stop() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      c.remove();
+    }
+  };
+}
+</script>
+```
+
+---
+
+### 14.3 磁力流线
+
+```html
+<!-- 用途：可视化"影响力传播"、"无形力量"、"扩散效应" -->
+<!-- 适合：历史演化、社会影响、传播机制类 slide -->
+<div class="magfield-wrap" id="magFieldBg"
+     style="position:absolute;inset:0;overflow:hidden;pointer-events:none;">
+</div>
+
+<script>
+function makeMagneticField(container) {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+  container.appendChild(c);
+  const ctx = c.getContext('2d');
+
+  const cs = getComputedStyle(document.documentElement);
+  const PALETTE = [
+    cs.getPropertyValue('--accent1').trim() || '#c8432a',
+    cs.getPropertyValue('--accent2').trim() || '#2a5fc8',
+    cs.getPropertyValue('--accent3').trim() || '#e8a020',
+    cs.getPropertyValue('--accent4').trim() || '#2a8c4a',
+  ];
+
+  let W, H, raf;
+  const N = 40;
+  const parts = Array.from({length: N}, (_, i) => ({
+    phase: Math.random() * Math.PI * 2,
+    freq:  0.4 + Math.random() * 0.8,
+    amp:   30  + Math.random() * 70,
+    y0:    0.15 + Math.random() * 0.7,
+    c:     PALETTE[i % PALETTE.length],
+    trail: [],
+  }));
+
+  function resize() {
+    const r = container.getBoundingClientRect();
+    W = r.width; H = r.height;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = (W * dpr) | 0; c.height = (H * dpr) | 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    parts.forEach(p => { p.trail = []; });
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+
+  let t0 = performance.now();
+  function loop(now) {
+    const t = (now - t0) / 1000;
+    ctx.fillStyle = 'rgba(245,240,232,0.06)';
+    ctx.fillRect(0, 0, W, H);
+    for (const p of parts) {
+      const x = ((t * 70 + p.phase * 50) % (W + 100)) - 50;
+      const y = H * p.y0 + Math.sin(x * 0.018 + p.phase + t * p.freq) * p.amp;
+      p.trail.push([x, y]);
+      if (p.trail.length > 20) p.trail.shift();
+      ctx.strokeStyle = p.c;
+      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      p.trail.forEach(([tx, ty], i) => i === 0 ? ctx.moveTo(tx, ty) : ctx.lineTo(tx, ty));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+
+  return {
+    stop() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      c.remove();
+    }
+  };
+}
+</script>
+```
+
+---
+
+## § 15 升级版全局工具
+
+> 生产质量工具，可用于任何 HTML slide 的动画实现。
+
+### 15.1 DPR 感知 Canvas 工具
+
+```javascript
+/**
+ * makeCanvas(container) — 创建一个自适应 DPR 和容器大小的 Canvas
+ * 返回 { ctx, get w, get h, destroy() }
+ *
+ * 用法：
+ *   const k = makeCanvas(document.getElementById('mySlide'));
+ *   const stop = (() => {
+ *     let raf;
+ *     function loop() { k.ctx.clearRect(0,0,k.w,k.h); /* 绘制 */ raf = requestAnimationFrame(loop); }
+ *     loop();
+ *     return () => cancelAnimationFrame(raf);
+ *   })();
+ *   // 离开 slide 时：stop(); k.destroy();
+ */
+function makeCanvas(container) {
+  if (getComputedStyle(container).position === 'static')
+    container.style.position = 'relative';
+
+  const c   = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block;';
+  container.appendChild(c);
+
+  const ctx = c.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let w = 1, h = 1;
+
+  function fit() {
+    const r = container.getBoundingClientRect();
+    w = Math.max(1, r.width  | 0);
+    h = Math.max(1, r.height | 0);
+    c.width  = (w * dpr) | 0;
+    c.height = (h * dpr) | 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  fit();
+  const ro = new ResizeObserver(fit);
+  ro.observe(container);
+
+  return {
+    c, ctx, dpr,
+    get w() { return w; },
+    get h() { return h; },
+    destroy() {
+      try { ro.disconnect(); } catch(_) {}
+      c.remove();
+    }
+  };
+}
+
+// rand 辅助（简化 canvas 动画中的随机数）
+const rand = (a, b) => a + Math.random() * (b - a);
+```
+
+---
+
+### 15.2 3D 悬停倾斜（TiltCard）
+
+```javascript
+/**
+ * TiltCard — 为任何卡片元素添加 3D 鼠标跟随倾斜效果
+ * 适用：对比卡片（§3）、框架象限（§6）、数据卡片
+ *
+ * 用法：
+ *   document.querySelectorAll('.card').forEach(el => new TiltCard(el));
+ */
+class TiltCard {
+  constructor(el, options = {}) {
+    this.el = el;
+    this.maxTilt  = options.maxTilt  ?? 12;   // 最大倾斜角度（度）
+    this.scale    = options.scale    ?? 1.03;  // 悬停时缩放
+    this.perspective = options.perspective ?? 900;
+
+    el.style.willChange = 'transform';
+    el.style.transition = 'transform .08s linear';
+    el.addEventListener('mousemove',  this._onMove.bind(this));
+    el.addEventListener('mouseleave', this._onLeave.bind(this));
+  }
+
+  _onMove(e) {
+    const r  = this.el.getBoundingClientRect();
+    const x  = (e.clientX - r.left)  / r.width  - 0.5;  // -0.5 ~ 0.5
+    const y  = (e.clientY - r.top)   / r.height - 0.5;
+    this.el.style.transform =
+      `perspective(${this.perspective}px) ` +
+      `rotateY(${x * this.maxTilt}deg) ` +
+      `rotateX(${-y * this.maxTilt}deg) ` +
+      `scale(${this.scale})`;
+  }
+
+  _onLeave() {
+    this.el.style.transition = 'transform .5s cubic-bezier(.2,1,.4,1)';
+    this.el.style.transform  = '';
+    // 恢复快速响应
+    setTimeout(() => { this.el.style.transition = 'transform .08s linear'; }, 500);
+  }
+
+  destroy() {
+    this.el.removeEventListener('mousemove',  this._onMove);
+    this.el.removeEventListener('mouseleave', this._onLeave);
+    this.el.style.willChange = '';
+    this.el.style.transform  = '';
+  }
+}
+```
+
+---
+
+### 15.3 导出清理模式说明
+
+> 已在 `FORMATS.md §4` 修复。此处记录模式要点，方便在自定义导出函数中复用。
+
+```javascript
+// 导出 HTML 前后的标准清理 / 恢复模式
+function exportClean(filename = 'slides.html') {
+  // 1. 收集并清除所有编辑状态
+  const editables = [...document.querySelectorAll('[contenteditable]')];
+  editables.forEach(el => el.removeAttribute('contenteditable'));
+  document.querySelectorAll('.editable').forEach(el => el.style.outline = 'none');
+  const wasInEditMode = document.body.classList.contains('edit-active');
+  document.body.classList.remove('edit-active');
+
+  // 2. 捕获干净的 HTML（无编辑痕迹）
+  const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  const blob = new Blob([html], {type: 'text/html'});
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(blob),
+    download: filename
+  });
+  a.click();
+
+  // 3. 恢复编辑状态（用户可以继续编辑）
+  if (wasInEditMode) {
+    document.body.classList.add('edit-active');
+    editables.forEach(el => el.setAttribute('contenteditable', 'true'));
+    document.querySelectorAll('.editable').forEach(el => {
+      el.style.outline = '2px dashed var(--accent3)';
+    });
+  }
+}
 ```
