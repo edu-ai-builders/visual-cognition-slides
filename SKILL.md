@@ -73,6 +73,18 @@ trigger: >
 **核心原则**：一张 slide，一个认知单元。
 优先用**动画**表达概念，而不是文字+图标。
 
+**视觉优先原则（Dual Coding）**
+
+> 视觉必须独立承载信息。去掉所有文字后，观众仍能理解核心内容——这才是合格的视觉设计。
+> 文字是标签，不是解释。
+
+具体要求：
+- **图形是主体**：用 SVG 路径/形状直接画出概念（箭头长度=力的大小，面积=分数，场景=历史变迁）
+- **动画是过程**：用 CSS transition / SVG stroke-dashoffset / requestAnimationFrame 演示变化，而不是用文字描述"然后……"
+- **结构是关系**：节点连线、Venn 图、流程箭头 — 用 HTML/SVG 绘制，而不是 bullet list
+- **标注嵌入图内**：label 和 arrow 直接画在 SVG 内部，指向结构本身，不放在图外的文字列表里
+- **参考示例**：`examples/` 目录下有5个K12课堂实测 slides，包含 SVG 力图、分数面积动画、细胞内嵌标注、历史场景绘制等技术模式
+
 → 读取 `FORMATS.md` → 格式规范 + slide 序列模板
 
 ### Step 5：生成 HTML
@@ -98,6 +110,12 @@ trigger: >
 | `FORMATS.md` | 画布 + 内容类型 + slide序列模板 | Step 4, 5 |
 | `scripts/pptx_to_slides.py` | PPTX 转换脚本 | 用户上传PPTX |
 | `scripts/pdf_to_slides.py` | PDF 转换脚本 | 用户上传PDF |
+| `examples/conversations.md` | 示例对话（含隐形设计判断）| 参考 |
+| `examples/01_math_v2.html` | K12数学·分数——面积即概念，SVG矩形切割动画 | 视觉设计参考 |
+| `examples/02_physics_v2.html` | K12物理·牛顿第三定律——SVG力箭头实时增长动画 | 视觉设计参考 |
+| `examples/03_chinese_v2.html` | K12语文·比喻——月牙/船弧同形SVG桥连动画 | 视觉设计参考 |
+| `examples/04_history_v2.html` | K12历史·工业革命——SVG小屋→工厂场景对比 | 视觉设计参考 |
+| `examples/05_bio_v2.html` | K12生物·细胞——SVG内嵌标注箭头，逐一揭示 | 视觉设计参考 |
 
 ---
 
@@ -108,3 +126,6 @@ trigger: >
 - 不让动画自动播放（全部用户控制）
 - 不在一张 slide 里放超过1个认知单元
 - 不把口播稿文字直接搬到 slide 上
+- **不用文字解释视觉能直接表达的内容**（"文字是标签，图形是主体"——移走文字后信息不应丢失）
+- **不做装饰性图形**（图标/插图放在文字旁边不等于双通道——图形必须独立承载信息）
+- **不用静态卡片代替动画过程**（"变化"、"关系"、"比较"类概念必须用 SVG/CSS/JS 动画演示，而不是左右两个文字框）
