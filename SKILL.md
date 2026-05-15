@@ -31,7 +31,8 @@ trigger: >
 ### Step 0：判断入口
 - **粗想法** ("我想讲X") → 进入 Step 1
 - **已有草稿/口播稿** → 跳至 Step 2 快速校验
-- **PPTX 文件** → 读取 `scripts/pptx_to_html.py` 执行转换
+- **PPTX 文件（想重新设计）** → 让用户运行 `python3 scripts/pptx_to_brief.py 课件.pptx`，把输出的 `_brief.md` 粘贴回来，然后进入 Step 1 问受众和目标，用 skill 重新生成双通道版本
+- **PPTX 文件（想直接迁移）** → 读取 `scripts/pptx_to_slides.py` 执行快速转换
 - **PDF 文件** → 读取 `scripts/pdf_to_slides.py` 执行转换
 - **内容清晰+指定格式** → 直接 Step 3
 
@@ -108,7 +109,8 @@ trigger: >
 | `ANIMATIONS.md` | 动画库（§1–§10 原有；§11 关系图；§12 叙事曲线；§13 元认知；§14 背景效果；§15 工具）| Step 4, 5 |
 | `STYLES.md` | 8个主题完整参数 | Step 3, 5 |
 | `FORMATS.md` | 画布 + 内容类型 + slide序列模板 | Step 4, 5 |
-| `scripts/pptx_to_slides.py` | PPTX 转换脚本 | 用户上传PPTX |
+| `scripts/pptx_to_brief.py` | PPTX → Markdown 内容简报（供 Claude 重新设计）| 用户有已有PPT |
+| `scripts/pptx_to_slides.py` | PPTX → HTML 直接转换（保留原布局）| 用户要快速迁移 |
 | `scripts/pdf_to_slides.py` | PDF 转换脚本 | 用户上传PDF |
 | `examples/conversations.md` | 示例对话（含隐形设计判断）| 参考 |
 | `examples/01_math_v2.html` | K12数学·分数——面积即概念，SVG矩形切割动画 | 视觉设计参考 |
